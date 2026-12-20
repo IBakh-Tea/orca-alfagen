@@ -24,6 +24,7 @@ import { WebSettings, Snapshot } from './browser.tsx'
 import { HubApproval, HubSettings } from './mcp.tsx'
 import { JiraApproval, SkillBar, suggestions } from './jira.tsx'
 import { MyIssuesView } from './my-issues.tsx'
+import { UpdateBanner } from './updates.tsx'
 import { SearchView } from './search.tsx'
 import { panelCommand, panelCommands, isSearch, searchCommands } from '../src/protocol.ts'
 import type { PanelSkill } from '../src/protocol.ts'
@@ -74,7 +75,7 @@ function Header({ c }: Props) {
         />
         <Icon
           id="settings"
-          title="Подключение и ключ"
+          title="Подключение и обновления"
           icon={<SettingsCompactSIcon />}
           disabled={c.busy}
           click={() => c.navigate('account')}
@@ -132,6 +133,7 @@ function Header({ c }: Props) {
           </span>
         </Button>
       </div>
+      <UpdateBanner c={c} />
       {project && <CheckBar c={c} />}
       {reset && (
         <Confirm

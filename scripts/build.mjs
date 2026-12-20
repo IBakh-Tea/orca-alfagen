@@ -7,6 +7,9 @@ const require = createRequire(import.meta.url)
 const { build } = require('esbuild')
 const base = fileURLToPath(new URL('../', import.meta.url))
 process.chdir(base)
+const manifest = JSON.parse(readFileSync('orca-plugin.json', 'utf8'))
+if (manifest.version !== JSON.parse(readFileSync('package.json', 'utf8')).version)
+  throw Error('Mismatch between package.json and orca-plugin.json versions')
 const paths = (process.env.NODE_PATH || '').split(delimiter).filter(Boolean)
 const common = {
   bundle: true,

@@ -206,6 +206,31 @@ pre {
   max-width: 355px;
   align-self: center;
 }
+#update-banner {
+  background: var(--fill);
+  border-radius: 12px;
+  padding: 3px 4px 3px 10px;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+#update-banner > .grow {
+  min-width: 90px;
+}
+#release-open {
+  padding-inline: 5px;
+}
+.update-actions {
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.release-copy {
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#update-settings > .row.between {
+  flex-wrap: wrap;
+}
 .pane-top {
   padding: var(--edge);
   border-bottom: 1px solid var(--line);

@@ -10,6 +10,7 @@ import { ChevronRightSIcon } from '@alfalab/icons-glyph/ChevronRightSIcon'
 import { KEY_LIMIT } from '../src/protocol.ts'
 import { Back, Confirm, ErrorBox, Icon, Loading, Mark, Text, Title } from './common.tsx'
 import type { Props } from './common.tsx'
+import { UpdateSettings } from './updates.tsx'
 import { folderName } from './controller.ts'
 
 export function Account({ c }: Props) {
@@ -161,6 +162,7 @@ export function Account({ c }: Props) {
           </Text>
         )}
         <ErrorBox c={c} id="account-error" />
+        <UpdateSettings c={c} />
       </div>
       <footer>
         <Text muted small>
@@ -187,7 +189,8 @@ export function Folders({ c }: Props) {
         <div className="copy-stack">
           <Title>Папка проекта</Title>
           <Text muted small>
-            Агент сможет читать код и передавать нужные фрагменты в AlfaGen. Выберите доверенный проект.
+            Агент сможет читать код и передавать нужные фрагменты в AlfaGen. Выберите доверенный
+            проект.
           </Text>
         </div>
         <form

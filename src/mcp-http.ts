@@ -1,3 +1,4 @@
+import { pluginVersion } from './version.ts'
 import { corporateCA } from './certificates.ts'
 import { request } from 'node:https'
 import type { IncomingMessage } from 'node:http'
@@ -248,7 +249,7 @@ export function mcpTransport(send: Exchange = exchange): HubTransport {
       const init = await rpc(send, channel, 'initialize', signal, 1, {
         protocolVersion: versions[0],
         capabilities: {},
-        clientInfo: { name: 'AlfaGen-Orca', version: '1.8.0' }
+        clientInfo: { name: 'AlfaGen-Orca', version: pluginVersion }
       })
       if (
         typeof init.protocolVersion !== 'string' ||

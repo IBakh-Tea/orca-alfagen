@@ -25,6 +25,7 @@ import type {
   HubPrompt,
   JiraSkill,
   SearchSkill,
+  UpdateReport,
   Message,
   Project,
   Review,
@@ -167,6 +168,10 @@ export class Controller {
   private get credentials() {
     return this.temporary ? { key: this.temporary } : {}
   }
+  update?: UpdateReport
+  checkingUpdate = false
+  updateTime = ''
+  hiddenUpdate = ''
   connecting = false
   models: string[] = []
   model = ''
@@ -246,6 +251,28 @@ export class Controller {
       }
     })
     void this.account()
+    void this.checkUpdate()
+  }
+  async checkUpdate() {
+    if (this.checkingUpdate) return
+    this.checkingUpdate = true
+    this.changed()
+    try {
+      this.update = await orca.plugin.request('updates.check', undefined, { timeoutMs: 12000 })
+    } catch {
+      this.update = {
+        current: this.update?.current || '',
+        status: 'unavailable',
+        reason: 'network'
+      }
+    } finally {
+      this.checkingUpdate = false
+      this.updateTime = new Date().toLocaleTimeString('ru-RU', {
+        hour: '2-digit',
+        minute: '2-digit'
+      })
+      this.changed()
+    }
   }
   private async account() {
     try {

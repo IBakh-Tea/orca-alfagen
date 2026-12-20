@@ -5,6 +5,21 @@ export const MAX_TURNS = 30
 export const MAX_FIXES = 8
 export const MAX_AUTO_MS = 20 * 60 * 1000
 
+export const GITHUB_REPO = 'IBakh-Tea/orca-alfagen'
+export const stableVersion = (tag: unknown): string | undefined =>
+  typeof tag === 'string' && /^v?(?:0|[1-9]\d{0,8})(?:\.(?:0|[1-9]\d{0,8})){2}$/.test(tag)
+    ? tag.replace(/^v/, '')
+    : undefined
+
+export const releaseUrl = (tag: string) =>
+  stableVersion(tag) ? 'https://github.com/' + GITHUB_REPO + '/releases/tag/' + tag : undefined
+
+export type UpdateIssue = 'cli' | 'access' | 'network' | 'format' | 'limit'
+export type UpdateReport = { current: string } & (
+  | { status: 'current' | 'available' | 'ahead'; tag: string; latest: string }
+  | { status: 'unavailable'; reason: UpdateIssue }
+)
+
 export type Message = { role: 'user' | 'assistant'; content: string }
 export type Credentials = { key?: string }
 export type ChatInput = Credentials & { id: string; model: string; messages: Message[] }
@@ -305,6 +320,7 @@ export type AgentReply = {
 
 declare module 'orca' {
   interface PluginRequests {
+    'updates.check': { output: UpdateReport }
     'account.status': { output: Result<{ saved: boolean; canSave: boolean }> }
     'account.forget': { output: Result<null> }
     'mcp.status': { output: Result<HubStatus> }

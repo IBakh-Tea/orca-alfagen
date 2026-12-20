@@ -3,6 +3,8 @@ import { ClientError, complete, failure, listModels, validateKey, modelTurn } fr
 import { McpHub } from './mcp-hub.ts'
 import { HubChats } from './mcp-dialog.ts'
 import { Searches } from './search.ts'
+import { updateChecker } from './updates.ts'
+import type { ReleaseReader } from './updates.ts'
 import { MyIssues } from './my-issues.ts'
 import type { HubTransport } from './mcp-http.ts'
 import { Agents } from './agent.ts'
@@ -43,6 +45,7 @@ type Client = {
   turn?: typeof modelTurn
   browser?: BrowserRunner
   hub?: HubTransport
+  readRelease?: ReleaseReader
 }
 
 export function register(orca: OrcaWorkerApi, client: Client = { listModels, complete }): void {
@@ -78,6 +81,9 @@ export function register(orca: OrcaWorkerApi, client: Client = { listModels, com
     if (!key) throw new ClientError('Введите ключ рабочей подписки.', true)
     return validateKey(key)
   }
+
+  const checkUpdate = updateChecker(client.readRelease)
+  orca.panels.handle('updates.check', () => checkUpdate())
 
   orca.panels.handle('account.status', () =>
     result(async () => {

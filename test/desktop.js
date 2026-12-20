@@ -8,6 +8,7 @@ import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
 import { register } from '../src/worker.ts'
 import { ClientError } from '../src/api.ts'
+import { pluginVersion } from '../src/version.ts'
 const { chromium } = createRequire(import.meta.url)('playwright')
 export const fn = (name, args) => ({
   type: 'function',
@@ -68,7 +69,9 @@ export async function desktop(t, opts = {}) {
             assert.equal(ticket.path, project)
             const command = ticket.argv.join(' ')
             assert(
-              ['node --test', 'node --version', 'node --check math.cjs', 'npm test'].includes(command)
+              ['node --test', 'node --version', 'node --check math.cjs', 'npm test'].includes(
+                command
+              )
             )
             launched.push(command)
             state.active = 'owned-' + launched.length
@@ -113,6 +116,9 @@ export async function desktop(t, opts = {}) {
     }
   }
   register(bridge, {
+    readRelease:
+      opts.readRelease ||
+      (async () => ({ tag_name: 'v' + pluginVersion, draft: false, prerelease: false })),
     hub: opts.hub || {
       list: async () => {
         throw Error('Unexpected MCP request')
@@ -224,7 +230,10 @@ export async function desktop(t, opts = {}) {
     await page.locator('.folder-item').first().waitFor()
     assert.equal(await page.locator('.folder-item').count(), 1)
     await page.locator('.folder-item').first().click()
-    await page.waitForFunction((path) => document.querySelector('#folder-path')?.value === path, project)
+    await page.waitForFunction(
+      (path) => document.querySelector('#folder-path')?.value === path,
+      project
+    )
     await click('select-dir')
     await by('project-picker').waitFor({ state: 'detached' })
   }
