@@ -1,0 +1,26 @@
+{
+  "name": "local-alfagen",
+  "private": true,
+  "version": "1.8.0",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p .",
+    "test:panel": "node --test test/*.mjs",
+    "test:orca": "node --test scripts/test-orca.mjs"
+  },
+  "devDependencies": {
+    "@alfalab/core-components": "50.48.0",
+    "@alfalab/icons-glyph": "2.296.0",
+    "@alfalab/icons-logotype": "2.38.0",
+    "@babel/parser": "7.29.0",
+    "esbuild": "0.25.5",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "@types/react": "18.3.4",
+    "@types/react-dom": "18.3.0",
+    "@types/node": "24.3.0",
+    "typescript": "5.9.3",
+    "playwright": "1.55.0"
+  }
+}

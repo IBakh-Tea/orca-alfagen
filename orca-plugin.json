@@ -1,0 +1,32 @@
+{
+  "manifestVersion": 2,
+  "id": "alfagen",
+  "name": "AlfaGen",
+  "description": "Чат и код с AlfaGen, команды Jira по Тетрису 3.0, поиск /arag и /web_search, корпоративные MCP, тесты, браузер и Core DS.",
+  "version": "1.8.0",
+  "engines": { "orca": ">=1.4.313" },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "capabilities": [
+    { "kind": "secrets:own" },
+    { "kind": "workspace:read" },
+    { "kind": "terminal:send" },
+    { "kind": "terminal:read" }
+  ],
+  "contributes": {
+    "panels": [
+      {
+        "id": "alfagen",
+        "title": "AlfaGen",
+        "icon": {
+          "path": "M2 22v-3h20v3H2zM3 16 9 2h6l6 14h-4.5l-1.1-3H8.6l-1.1 3H3zM10 9.5h4L12 4.7z",
+          "mode": "fill"
+        },
+        "entry": "src/panel.html",
+        "ui": "html",
+        "whenHidden": "keep"
+      }
+    ]
+  }
+}
