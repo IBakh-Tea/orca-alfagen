@@ -30,6 +30,15 @@ const parser = await build({
   outfile: 'vendor/jsx-parser.mjs'
 })
 if (process.argv.includes('--parser')) process.exit(0)
+// Self-contained so the helper can finish when Orca unloads the old worker.
+await build({
+  ...common,
+  entryPoints: ['src/install-main.ts'],
+  platform: 'node',
+  format: 'esm',
+  target: 'node18',
+  outfile: 'src/installer.mjs'
+})
 const { inspectReact } = await import('../src/core-ds.ts')
 for (const file of readdirSync('ui').filter((file) => file.endsWith('.tsx'))) {
   const analysis = inspectReact(file, readFileSync(join('ui', file), 'utf8'))
@@ -45,6 +54,8 @@ const ui = await build({
   jsx: 'automatic',
   jsxImportSource: 'react',
   target: 'chrome120',
+  // Keep multiline CSS in dependency strings escaped in the generated JS.
+  supported: { 'template-literal': false },
   outfile: 'src/panel.js',
   tsconfigRaw: { compilerOptions: { jsx: 'react-jsx', jsxImportSource: 'react' } },
   plugins: [

@@ -11,14 +11,44 @@ export const stableVersion = (tag: unknown): string | undefined =>
     ? tag.replace(/^v/, '')
     : undefined
 
+export function versionDifference(current: string, latest: string) {
+  const installed = current.split('.').map(Number)
+  return (
+    latest
+      .split('.')
+      .map((n, i) => Number(n) - installed[i])
+      .find((n) => n !== 0) ?? 0
+  )
+}
+
 export const releaseUrl = (tag: string) =>
   stableVersion(tag) ? 'https://github.com/' + GITHUB_REPO + '/releases/tag/' + tag : undefined
 
 export type UpdateIssue = 'cli' | 'access' | 'network' | 'format' | 'limit'
-export type UpdateReport = { current: string } & (
+export type UpdateReport = { current: string; updatedFrom?: string } & (
   | { status: 'current' | 'available' | 'ahead'; tag: string; latest: string }
   | { status: 'unavailable'; reason: UpdateIssue }
 )
+
+export type ReleaseTarget = { current: string; tag: string; latest: string; commit: string }
+export type InstallPreview = ReleaseTarget & { id: string }
+export const installFailures = [
+  'expired',
+  'changed',
+  'network',
+  'access',
+  'tools',
+  'source',
+  'modified',
+  'permissions',
+  'invalid',
+  'busy',
+  'host',
+  'recovery',
+  'reopen'
+] as const
+export type InstallIssue = (typeof installFailures)[number]
+export type InstallResult<T> = { ok: true; data: T } | { ok: false; reason: InstallIssue }
 
 export type Message = { role: 'user' | 'assistant'; content: string }
 export type Credentials = { key?: string }
@@ -321,6 +351,9 @@ export type AgentReply = {
 declare module 'orca' {
   interface PluginRequests {
     'updates.check': { output: UpdateReport }
+    'updates.review': { input: { tag: string }; output: InstallResult<InstallPreview> }
+    'updates.cancel': { input: { id: string }; output: null }
+    'updates.install': { input: { id: string; approved: true }; output: InstallResult<null> }
     'account.status': { output: Result<{ saved: boolean; canSave: boolean }> }
     'account.forget': { output: Result<null> }
     'mcp.status': { output: Result<HubStatus> }

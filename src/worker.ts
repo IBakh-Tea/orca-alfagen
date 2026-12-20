@@ -5,6 +5,9 @@ import { HubChats } from './mcp-dialog.ts'
 import { Searches } from './search.ts'
 import { updateChecker } from './updates.ts'
 import type { ReleaseReader } from './updates.ts'
+import { installService } from './install.ts'
+import type { Installer } from './install.ts'
+import { takeNotice } from './install-shared.ts'
 import { MyIssues } from './my-issues.ts'
 import type { HubTransport } from './mcp-http.ts'
 import { Agents } from './agent.ts'
@@ -46,6 +49,7 @@ type Client = {
   browser?: BrowserRunner
   hub?: HubTransport
   readRelease?: ReleaseReader
+  installer?: Installer
 }
 
 export function register(orca: OrcaWorkerApi, client: Client = { listModels, complete }): void {
@@ -83,7 +87,27 @@ export function register(orca: OrcaWorkerApi, client: Client = { listModels, com
   }
 
   const checkUpdate = updateChecker(client.readRelease)
-  orca.panels.handle('updates.check', () => checkUpdate())
+  const installs = installService(checkUpdate, client.installer)
+  orca.panels.handle('updates.check', async (_, { panel }) => {
+    installs.invalidate(panel.id)
+    const result = await checkUpdate()
+    const updatedFrom = client.readRelease ? undefined : takeNotice(result.current)
+    return updatedFrom ? { ...result, updatedFrom } : result
+  })
+  orca.panels.handle('updates.review', (input, { panel, signal }) =>
+    panel.surface === 'panel' && panel.contributionId === 'alfagen'
+      ? installs.review(panel.id, input?.tag, signal)
+      : ({ ok: false, reason: 'expired' } as const)
+  )
+  orca.panels.handle('updates.cancel', (input, { panel }) => {
+    installs.cancel(panel.id, input?.id)
+    return null
+  })
+  orca.panels.handle('updates.install', (input, { panel, signal }) =>
+    panel.surface === 'panel' && panel.contributionId === 'alfagen'
+      ? installs.install(panel.id, input, signal)
+      : ({ ok: false, reason: 'expired' } as const)
+  )
 
   orca.panels.handle('account.status', () =>
     result(async () => {

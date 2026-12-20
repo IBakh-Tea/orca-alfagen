@@ -116,6 +116,15 @@ export async function desktop(t, opts = {}) {
     }
   }
   register(bridge, {
+    installer: opts.installer || {
+      commit: async () => {
+        throw Error('Unexpected release review')
+      },
+      apply: async () => {
+        errors.push('Unexpected install')
+        throw Error('Unexpected install')
+      }
+    },
     readRelease:
       opts.readRelease ||
       (async () => ({ tag_name: 'v' + pluginVersion, draft: false, prerelease: false })),
@@ -172,7 +181,10 @@ export async function desktop(t, opts = {}) {
     const ctrl = new AbortController()
     contexts.set(id, ctrl)
     try {
-      const answer = await handlers[name](data, { panel: { id: 'test' }, signal: ctrl.signal })
+      const answer = await handlers[name](data, {
+        panel: { id: 'test', surface: 'panel', contributionId: 'alfagen' },
+        signal: ctrl.signal
+      })
       return answer
     } catch (e) {
       errors.push(name + ': ' + e.message)

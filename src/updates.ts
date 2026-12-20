@@ -1,12 +1,13 @@
 import { execFile } from 'node:child_process'
 import { accessSync, constants, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { GITHUB_REPO, stableVersion } from './protocol.ts'
+import { GITHUB_REPO, stableVersion, versionDifference } from './protocol.ts'
 import type { UpdateIssue, UpdateReport } from './protocol.ts'
 import { pluginVersion } from './version.ts'
+import { ghPaths } from './install-shared.ts'
 
 export type ReleaseReader = () => Promise<unknown>
-class CheckError extends Error {
+export class CheckError extends Error {
   reason: UpdateIssue
   constructor(reason: UpdateIssue) {
     super('GitHub release check failed')
@@ -16,13 +17,7 @@ class CheckError extends Error {
 
 // Never run a gh found in the selected workspace or an arbitrary PATH.
 // Authentication stays with the user's signed-in GitHub CLI.
-const executables = [
-  '/opt/homebrew/bin/gh',
-  '/usr/local/bin/gh',
-  '/usr/bin/gh',
-  '/opt/local/bin/gh'
-]
-function executable(path: string) {
+export function executable(path: string) {
   try {
     accessSync(path, constants.X_OK)
     return statSync(path).isFile()
@@ -31,8 +26,9 @@ function executable(path: string) {
   }
 }
 
-export function githubRequest(available = executable) {
-  const file = executables.find(available)
+export function githubRequest(available = executable, tag?: string) {
+  if (tag !== undefined && !stableVersion(tag)) throw new CheckError('format')
+  const file = ghPaths.find(available)
   if (!file) throw new CheckError('cli')
   return {
     file,
@@ -42,9 +38,9 @@ export function githubRequest(available = executable) {
       'github.com',
       '--method',
       'GET',
-      'repos/' + GITHUB_REPO + '/releases/latest',
+      'repos/' + GITHUB_REPO + (tag ? '/commits/' + tag : '/releases/latest'),
       '--jq',
-      '{tag_name,draft,prerelease}'
+      tag ? '{sha}' : '{tag_name,draft,prerelease}'
     ],
     options: {
       shell: false,
@@ -73,8 +69,8 @@ export function githubIssue(code: string | number | null | undefined, stderr: st
   return 'network'
 }
 
-export const readGitHubRelease: ReleaseReader = async () => {
-  const { file, args, options } = githubRequest()
+async function githubMetadata(tag?: string): Promise<unknown> {
+  const { file, args, options } = githubRequest(executable, tag)
   return new Promise((resolve, reject) => {
     const child = execFile(file, args, options, (error, stdout, stderr) => {
       if (error) {
@@ -91,6 +87,14 @@ export const readGitHubRelease: ReleaseReader = async () => {
   })
 }
 
+export const readGitHubRelease: ReleaseReader = () => githubMetadata()
+export async function readGitHubCommit(tag: string) {
+  const payload = (await githubMetadata(tag)) as { sha?: unknown }
+  if (typeof payload?.sha !== 'string' || !/^[a-f0-9]{40}$/.test(payload.sha))
+    throw new CheckError('format')
+  return payload.sha
+}
+
 export function compareRelease(current: string, payload: unknown): UpdateReport {
   const { tag_name: tag, draft, prerelease } = (payload || {}) as Record<string, unknown>
   const latest = stableVersion(tag)
@@ -102,9 +106,7 @@ export function compareRelease(current: string, payload: unknown): UpdateReport 
     stableVersion(current) !== current
   )
     return { current, status: 'unavailable', reason: 'format' }
-  const installed = current.split('.').map(Number)
-  const proposed = latest.split('.').map(Number)
-  const diff = proposed.map((v, i) => v - installed[i]).find((v) => v !== 0) || 0
+  const diff = versionDifference(current, latest)
   return { current, status: diff > 0 ? 'available' : diff < 0 ? 'ahead' : 'current', tag, latest }
 }
 

@@ -1,12 +1,13 @@
 import { useState } from 'react'
+import { ModalDesktop } from '@alfalab/core-components/modal/desktop'
 import { ButtonDesktop as Button } from '@alfalab/core-components/button/desktop'
 import { Divider } from '@alfalab/core-components/divider'
 import { OutsideSIcon } from '@alfalab/icons-glyph/OutsideSIcon'
 import { CrossSIcon } from '@alfalab/icons-glyph/CrossSIcon'
-import { Copy, Icon, Text } from './common.tsx'
+import { Copy, Icon, Text, Title, Loading, Mark } from './common.tsx'
 import type { Props } from './common.tsx'
-import { releaseUrl } from '../src/protocol.ts'
-import type { UpdateIssue } from '../src/protocol.ts'
+import { GITHUB_REPO, releaseUrl } from '../src/protocol.ts'
+import type { UpdateIssue, InstallIssue } from '../src/protocol.ts'
 
 const problems: Record<UpdateIssue, string> = {
   cli: 'Для проверки нужен GitHub CLI (gh). Установите его и войдите в GitHub.',
@@ -17,7 +18,15 @@ const problems: Record<UpdateIssue, string> = {
   limit: 'Исчерпан лимит запросов GitHub. Повторите проверку позже.'
 }
 
-function ReleaseButton({ tag, compact = false }: { tag: string; compact?: boolean }) {
+function ReleaseButton({
+  tag,
+  compact = false,
+  id = 'release-open'
+}: {
+  tag: string
+  compact?: boolean
+  id?: string
+}) {
   const [copy, setCopy] = useState(false)
   const url = releaseUrl(tag)
   if (!url) return null
@@ -41,7 +50,7 @@ function ReleaseButton({ tag, compact = false }: { tag: string; compact?: boolea
     )
   return (
     <Button
-      id="release-open"
+      id={id}
       size={32}
       type="button"
       view="text"
@@ -53,15 +62,48 @@ function ReleaseButton({ tag, compact = false }: { tag: string; compact?: boolea
   )
 }
 
+function InstallButton({ c, compact = false }: Props & { compact?: boolean }) {
+  return (
+    <Button
+      id="update-install"
+      type="button"
+      size={32}
+      view="primary"
+      block={!compact}
+      disabled={c.busy || c.checkingUpdate || c.connecting}
+      onClick={() => void c.prepareUpdate()}
+    >
+      {compact ? 'Обновить' : 'Установить обновление'}
+    </Button>
+  )
+}
+
 export function UpdateBanner({ c }: Props) {
   const u = c.update
+  if (u?.updatedFrom && c.hiddenUpdate !== 'installed') {
+    return (
+      <div id="update-banner" role="status" className="row">
+        <Text bold small className="grow">
+          {'AlfaGen обновлён до ' + u.current}
+        </Text>
+        <Icon
+          id="update-dismiss"
+          title="Скрыть уведомление"
+          icon={<CrossSIcon />}
+          click={() => {
+            c.hiddenUpdate = 'installed'
+            c.changed()
+          }}
+        />
+      </div>
+    )
+  }
   if (u?.status !== 'available' || c.hiddenUpdate === u.tag) return null
   return (
     <div id="update-banner" role="status" className="row">
       <Text bold small className="grow">
         {'Доступна версия ' + u.latest}
       </Text>
-      <ReleaseButton key={u.tag} tag={u.tag} compact />
       <Icon
         id="update-dismiss"
         title="Скрыть уведомление"
@@ -71,6 +113,10 @@ export function UpdateBanner({ c }: Props) {
           c.changed()
         }}
       />
+      <div className="row banner-actions">
+        <InstallButton c={c} compact />
+        <ReleaseButton key={u.tag} tag={u.tag} compact />
+      </div>
     </div>
   )
 }
@@ -83,10 +129,12 @@ export function UpdateSettings({ c }: Props) {
       : u.status === 'unavailable'
         ? problems[u.reason]
         : u.status === 'available'
-          ? 'Доступна версия ' + u.latest + '. Обновление устанавливается вручную.'
+          ? 'Доступна версия ' + u.latest + '. Установка начнётся после подтверждения.'
           : u.status === 'ahead'
             ? 'Локальная версия новее релиза ' + u.latest + '.'
-            : 'Установлена последняя версия.'
+            : u.updatedFrom
+              ? 'AlfaGen обновлён с ' + u.updatedFrom + ' до ' + u.current + '.'
+              : 'Установлена последняя версия.'
   return (
     <section id="update-settings" className="copy-stack" aria-label="Обновления AlfaGen">
       <Divider />
@@ -103,6 +151,7 @@ export function UpdateSettings({ c }: Props) {
           {label}
         </Text>
       </div>
+      {u?.status === 'available' && !c.checkingUpdate && <InstallButton c={c} />}
       <div className="row update-actions">
         <Button
           id="update-check"
@@ -120,5 +169,117 @@ export function UpdateSettings({ c }: Props) {
         )}
       </div>
     </section>
+  )
+}
+
+const installProblems: Record<InstallIssue, string> = {
+  expired: 'Срок подтверждения истёк. Проверьте релиз ещё раз.',
+  changed: 'Релиз изменился. Посмотрите новую версию и подтвердите её отдельно.',
+  network: 'Не удалось получить релиз. Проверьте подключение к GitHub и повторите попытку.',
+  access: 'Для установки нужен доступ к репозиторию. Проверьте вход через gh auth login.',
+  tools: 'Проверьте, что на Mac установлены Node.js 18 или новее, Git, GitHub CLI и Orca.',
+  source:
+    'Проверьте источник установки. Нужна локальная папка AlfaGen или основная ветка main из репозитория плагина.',
+  modified:
+    'В папке плагина есть локальные изменения или расхождение с релизом. Проверьте файлы и сохраните свои правки перед обновлением.',
+  permissions:
+    'Новая версия меняет права или состав плагина. Проверьте их и установите этот релиз вручную через Orca.',
+  invalid: 'Файлы релиза не прошли проверку. Установка остановлена.',
+  busy: 'Обновление уже выполняется или папка недоступна для записи. Дождитесь завершения и проверьте права на папку.',
+  host: 'Не удалось подтвердить результат установки. Откройте панель заново и проверьте версию в настройках.',
+  recovery:
+    'Состояние файлов изменилось во время установки. Проверьте версию в Orca и содержимое папки AlfaGen перед повторной попыткой.',
+  reopen: 'Новая версия установлена. Откройте панель AlfaGen заново.'
+}
+
+export function InstallScreen({ c }: Props) {
+  const view = c.installView
+  if (!view) return null
+  return (
+    <ModalDesktop
+      open
+      size="fullscreen"
+      disableBackdropClick
+      disableEscapeKeyDown={view.stage === 'installing'}
+      onClose={() => c.closeUpdate()}
+    >
+      <section id="update-review" aria-label="Обновление AlfaGen" className="screen">
+        <div className="account-wrap stack">
+          <Mark />
+          {view.stage === 'preparing' && <Loading>Проверяю версию на GitHub…</Loading>}
+          {view.stage === 'confirm' && (
+            <>
+              <div className="copy-stack">
+                <Title>Обновить AlfaGen?</Title>
+                <Text bold>{view.preview.current + ' → ' + view.preview.latest}</Text>
+              </div>
+              <div className="copy-stack update-source">
+                <Text small>{GITHUB_REPO}</Text>
+                <Text muted small>
+                  {'Коммит ' + view.preview.commit.slice(0, 12)}
+                </Text>
+                <ReleaseButton id="review-release" tag={view.preview.tag} />
+              </div>
+              <Text>
+                Плагин загрузит эту версию с GitHub, обновит свою локальную папку и перезапустит
+                панель.
+              </Text>
+              <Text small muted>
+                Сохраните нужные сообщения и черновики до установки. Диалоги и временный ключ
+                исчезнут при перезапуске. Сохранённые ключи и сертификаты останутся.
+              </Text>
+              <Button
+                id="confirm-update"
+                type="button"
+                size={40}
+                view="accent"
+                block
+                onClick={() => void c.confirmUpdate()}
+              >
+                {'Установить ' + view.preview.latest}
+              </Button>
+            </>
+          )}
+          {view.stage === 'installing' && (
+            <div role="status" className="copy-stack">
+              <Loading>{'Устанавливаю AlfaGen ' + view.preview.latest + '…'}</Loading>
+              <Text small muted>
+                После проверки файлов Orca откроет панель заново.
+              </Text>
+            </div>
+          )}
+          {view.stage === 'done' && (
+            <div role="status" className="copy-stack">
+              <Title>Обновление установлено</Title>
+              <Text>
+                {'AlfaGen ' +
+                  view.preview.latest +
+                  '. Если панель не перезапустилась, откройте её заново.'}
+              </Text>
+            </div>
+          )}
+          {view.stage === 'error' && (
+            <div className="copy-stack" role="alert">
+              <Title>
+                {view.reason === 'reopen' ? 'Обновление установлено' : 'Проверка обновления'}
+              </Title>
+              <Text>{installProblems[view.reason]}</Text>
+            </div>
+          )}
+          {view.stage !== 'installing' && (
+            <Button
+              id="cancel-update"
+              type="button"
+              size={40}
+              view="secondary"
+              block
+              onClick={() => c.closeUpdate()}
+            >
+              {view.stage === 'error' || view.stage === 'done' ? 'Закрыть' : 'Отмена'}
+            </Button>
+          )}
+        </div>
+      </section>
+    </ModalDesktop>
   )
 }

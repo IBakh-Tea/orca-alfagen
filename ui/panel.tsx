@@ -24,7 +24,7 @@ import { WebSettings, Snapshot } from './browser.tsx'
 import { HubApproval, HubSettings } from './mcp.tsx'
 import { JiraApproval, SkillBar, suggestions } from './jira.tsx'
 import { MyIssuesView } from './my-issues.tsx'
-import { UpdateBanner } from './updates.tsx'
+import { UpdateBanner, InstallScreen } from './updates.tsx'
 import { SearchView } from './search.tsx'
 import { panelCommand, panelCommands, isSearch, searchCommands } from '../src/protocol.ts'
 import type { PanelSkill } from '../src/protocol.ts'
@@ -460,7 +460,7 @@ function Chat({ c }: Props) {
   }, [d, counter, c.approval, c.hubApproval])
   useLayoutEffect(() => {
     const box = scroll.current
-    if (box && sticky.current) box.scrollTop = box.scrollHeight
+    if (box && sticky.current) box.scrollTop = counter || c.pending ? box.scrollHeight : 0
   })
   if (c.config) return <Configure c={c} />
   if (c.webForm) return <WebSettings c={c} />
@@ -508,9 +508,13 @@ function App({ c }: Props) {
       </div>
     )
   if (c.hubOpen) return <HubSettings c={c} />
-  if (c.screen === 'account') return <Account c={c} />
   if (c.screen === 'project') return <Folders c={c} />
-  return <Chat c={c} />
+  return (
+    <>
+      {c.screen === 'account' ? <Account c={c} /> : <Chat c={c} />}
+      {c.installView && <InstallScreen c={c} />}
+    </>
+  )
 }
 const controller = new Controller()
 createRoot(document.getElementById('root')!).render(<App c={controller} />)

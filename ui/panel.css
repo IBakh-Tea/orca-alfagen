@@ -215,6 +215,30 @@ pre {
 }
 #update-banner > .grow {
   min-width: 90px;
+  flex-basis: calc(100% - 44px);
+}
+.banner-actions {
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  padding-bottom: 5px;
+}
+#update-review {
+  height: 100dvh;
+  background: var(--bg);
+  color: var(--fg);
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  padding: clamp(16px, 6vw, 32px);
+  outline: none;
+}
+.update-source {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--fill);
+}
+.update-source > button {
+  align-self: flex-start;
+  padding: 0;
 }
 #release-open {
   padding-inline: 5px;
@@ -605,6 +629,10 @@ code.command-line {
   #empty {
     padding-block: 14px;
     gap: 12px;
+  }
+  #chat:has(#update-banner) #empty:has(#starters) > .mark,
+  #chat:has(#update-banner) #empty:has(#starters) > .copy-stack > .muted {
+    display: none;
   }
   #prompt {
     max-height: 75px !important;

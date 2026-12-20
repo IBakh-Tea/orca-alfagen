@@ -26,6 +26,8 @@ import type {
   JiraSkill,
   SearchSkill,
   UpdateReport,
+  InstallIssue,
+  InstallPreview,
   Message,
   Project,
   Review,
@@ -156,6 +158,11 @@ function verifyText(command: string, browser?: WebConfig) {
     '. Объясни результат. Если проверка не прошла, найди причину и предложи исправление.'
   )
 }
+type InstallView =
+  | { stage: 'preparing'; abort: AbortController }
+  | { stage: 'confirm' | 'installing' | 'done'; preview: InstallPreview }
+  | { stage: 'error'; reason: InstallIssue }
+
 export class Controller {
   screen: 'boot' | 'account' | 'project' | 'chat' = 'boot'
   private previous: 'account' | 'chat' = 'account'
@@ -169,6 +176,7 @@ export class Controller {
     return this.temporary ? { key: this.temporary } : {}
   }
   update?: UpdateReport
+  installView?: InstallView
   checkingUpdate = false
   updateTime = ''
   hiddenUpdate = ''
@@ -226,7 +234,7 @@ export class Controller {
     for (const update of this.listeners) update()
   }
   get busy() {
-    return !!this.pending || this.writing || this.validating || this.hubBusy
+    return !!this.pending || this.writing || this.validating || this.hubBusy || !!this.installView
   }
   get dialog(): Dialog {
     const id = JSON.stringify([
@@ -254,7 +262,7 @@ export class Controller {
     void this.checkUpdate()
   }
   async checkUpdate() {
-    if (this.checkingUpdate) return
+    if (this.checkingUpdate || this.installView) return
     this.checkingUpdate = true
     this.changed()
     try {
@@ -273,6 +281,61 @@ export class Controller {
       })
       this.changed()
     }
+  }
+  async prepareUpdate() {
+    const update = this.update
+    if (update?.status !== 'available' || this.busy || this.connecting || this.checkingUpdate)
+      return
+    const abort = new AbortController()
+    this.installView = { stage: 'preparing', abort }
+    this.changed()
+    try {
+      const answer = await orca.plugin.request(
+        'updates.review',
+        { tag: update.tag },
+        { timeoutMs: 22000, signal: abort.signal }
+      )
+      if (abort.signal.aborted) return
+      this.installView = answer.ok
+        ? { stage: 'confirm', preview: answer.data }
+        : { stage: 'error', reason: answer.reason }
+    } catch {
+      if (abort.signal.aborted) return
+      this.installView = { stage: 'error', reason: 'network' }
+    }
+    this.changed()
+  }
+  closeUpdate() {
+    const view = this.installView
+    if (!view || view.stage === 'installing') return
+    if (view.stage === 'preparing') view.abort.abort()
+    if (view.stage === 'confirm')
+      void orca.plugin.request('updates.cancel', { id: view.preview.id }).catch(() => {})
+    this.installView = undefined
+    this.changed()
+    if (view.stage === 'error' && ['expired', 'changed'].includes(view.reason))
+      void this.checkUpdate()
+  }
+  async confirmUpdate() {
+    const view = this.installView
+    if (view?.stage !== 'confirm') return
+    const preview = view.preview
+    this.installView = { stage: 'installing', preview }
+    this.changed()
+    try {
+      const reply = await orca.plugin.request(
+        'updates.install',
+        { id: preview.id, approved: true },
+        { timeoutMs: 120000 }
+      )
+      this.installView = reply.ok
+        ? { stage: 'done', preview }
+        : { stage: 'error', reason: reply.reason }
+    } catch {
+      // The old frame can lose its worker during the host's reload.
+      this.installView = { stage: 'error', reason: 'host' }
+    }
+    this.changed()
   }
   private async account() {
     try {
