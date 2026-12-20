@@ -11,8 +11,7 @@ import type { UpdateIssue, InstallIssue } from '../src/protocol.ts'
 
 const problems: Record<UpdateIssue, string> = {
   cli: 'Для проверки нужен GitHub CLI (gh). Установите его и войдите в GitHub.',
-  access:
-    'Проверьте вход через gh auth login и доступ к приватному репозиторию IBakh-Tea/orca-alfagen.',
+  access: 'Проверьте вход через gh auth login и доступ к репозиторию IBakh-Tea/orca-alfagen.',
   network: 'GitHub не ответил. Проверьте подключение и повторите проверку.',
   format: 'GitHub не вернул поддерживаемую стабильную версию.',
   limit: 'Исчерпан лимит запросов GitHub. Повторите проверку позже.'
@@ -225,8 +224,11 @@ export function InstallScreen({ c }: Props) {
                 панель.
               </Text>
               <Text small muted>
-                Сохраните нужные сообщения и черновики до установки. Диалоги и временный ключ
-                исчезнут при перезапуске. Сохранённые ключи и сертификаты останутся.
+                {c.book.persistent && !c.book.warning
+                  ? 'История и черновики сохранятся на этом Mac. '
+                  : 'Скопируйте нужные сообщения и черновики перед установкой. '}
+                При перезапуске временный ключ и разрешения на проверки сбросятся. Сохранённые ключи
+                и сертификаты останутся.
               </Text>
               <Button
                 id="confirm-update"

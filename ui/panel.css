@@ -325,6 +325,54 @@ pre {
 .folder-short {
   display: none;
 }
+#chat-history {
+  overflow-y: auto;
+}
+#history-list,
+#history-preview {
+  padding: 6px var(--edge);
+  min-height: 118px;
+}
+#history-preview {
+  padding-block: 16px;
+}
+.history-text {
+  white-space: pre-wrap;
+}
+.history-empty {
+  padding: 16px var(--edge);
+}
+.history-row {
+  padding: 3px 0;
+  border-bottom: 1px solid var(--line);
+}
+.history-row:last-child {
+  border-bottom: 0;
+}
+.history-row .history-item {
+  padding-inline: 8px;
+  justify-content: flex-start;
+}
+.history-row .history-item > span {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+.history-caption {
+  font-size: 14px;
+  line-height: 21px;
+}
+.history-meta {
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 19px;
+  font-weight: 400;
+}
+@media (max-width: 340px) {
+  .model-bar .mark {
+    display: none;
+  }
+}
 @media (max-width: 370px) {
   .folder-long {
     display: none;
@@ -612,9 +660,6 @@ code.command-line {
 @media (max-width: 300px) {
   #choose-folder {
     padding: 5px;
-  }
-  .model-bar .mark {
-    display: none;
   }
   .actions > button {
     flex-basis: 82px;

@@ -60,6 +60,27 @@ export type Result<T> = { ok: true; data: T } | Failure
 // Project paths stay on the desktop. The model sees only paths relative to this root.
 export type Folder = { workspace: string; path: string }
 export type Project = Folder & { identity: string }
+// History contains display text only. Never serialize a live agent task or a permission.
+export type SavedPair = { query: string; answer: string }
+export type ChatInfo = { id: string; model: string; project?: Project; draft: string }
+export type SavedChat = ChatInfo & { updated: number; turns: SavedPair[]; shortened?: boolean }
+export type ChatPage = { revision: string; chats: SavedChat[]; next?: number }
+export type ChatEdit =
+  { type: 'save'; chat: ChatInfo; pair?: SavedPair } | { type: 'delete'; id: string }
+export type ChatPart = Credentials & {
+  revision: string
+  offset: number
+  data: string
+  more: boolean
+}
+export type ChatSaved = { revision: string; removed: string[]; shortened?: boolean }
+export const HISTORY_LIMIT = 100
+export const HISTORY_PAIRS = 100
+export const HISTORY_BYTES = 384 * 1024
+export const HISTORY_PART = 14000
+export const chatScope = (model: string, project?: Project) =>
+  JSON.stringify([model, project?.path, project?.workspace, project?.identity])
+
 export type BrowserPage = Folder & {
   parent: string | null
   children: string[]
@@ -354,6 +375,15 @@ declare module 'orca' {
     'updates.review': { input: { tag: string }; output: InstallResult<InstallPreview> }
     'updates.cancel': { input: { id: string }; output: null }
     'updates.install': { input: { id: string; approved: true }; output: InstallResult<null> }
+    'history.read': {
+      input: Credentials & { offset?: number; revision?: string }
+      output: Result<ChatPage>
+    }
+    'history.write': { input: ChatPart; output: Result<ChatSaved | null> }
+    'history.clear': {
+      input: Credentials & { confirmed: true; revision?: string }
+      output: Result<ChatSaved>
+    }
     'account.status': { output: Result<{ saved: boolean; canSave: boolean }> }
     'account.forget': { output: Result<null> }
     'mcp.status': { output: Result<HubStatus> }

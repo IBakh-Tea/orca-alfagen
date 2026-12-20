@@ -39,6 +39,12 @@ export function Account({ c }: Props) {
                 : 'Введите API-ключ рабочей подписки, чтобы выбрать модель и начать чат.'}
           </Text>
         </div>
+        {c.canSave && (
+          <Text muted small>
+            {c.book.warning ||
+              'Чаты и черновики сохраняются на этом Mac в зашифрованном виде. Чтобы открыть их снова, нужен тот же API-ключ.'}
+          </Text>
+        )}
         {!c.known ? (
           <form
             id="signin"
@@ -133,7 +139,7 @@ export function Account({ c }: Props) {
             ) : (
               <Confirm
                 busy={c.connecting}
-                title="Отключиться и очистить все диалоги AlfaGen?"
+                title="Отключиться и удалить все чаты и черновики этого ключа на Mac?"
                 yesId="do-forget"
                 noId="cancel-forget"
                 label="Отключиться"

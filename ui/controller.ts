@@ -36,6 +36,9 @@ import type {
   Result
 } from '../src/protocol.ts'
 
+import { ChatBook } from './chat-book.ts'
+import type { Dialog } from './chat-book.ts'
+
 export type FileReview = Review & {
   state: 'pending' | 'applied' | 'skipped' | 'undone'
   error?: string
@@ -67,7 +70,6 @@ export type Turn = {
   undone?: boolean
   note?: string
 }
-type Dialog = { draft: string; turns: Turn[]; jiraSkill?: JiraSkill }
 type Approval = { plan: Command; path: string; decide: (mode: 'no' | 'once' | 'session') => void }
 type Pending = { abort: AbortController; turn?: Turn }
 export const folderName = (path: string) => path.split('/').filter(Boolean).at(-1) || path
@@ -206,7 +208,10 @@ export class Controller {
   private picker = 0
   private lookup = 0
   private watch?: { dispose(): void }
-  private dialogs = new Map<string, Dialog>()
+  book = new ChatBook({}, () => this.changed())
+  historyOpen = false
+  historyBusy = false
+  historyError = ''
   pending?: Pending
   writing = false
   validating = false
@@ -234,23 +239,27 @@ export class Controller {
     for (const update of this.listeners) update()
   }
   get busy() {
-    return !!this.pending || this.writing || this.validating || this.hubBusy || !!this.installView
+    return (
+      !!this.pending ||
+      this.writing ||
+      this.validating ||
+      this.hubBusy ||
+      this.historyBusy ||
+      !!this.installView
+    )
   }
   get dialog(): Dialog {
-    const id = JSON.stringify([
-      this.model,
-      this.project?.path,
-      this.project?.workspace,
-      this.project?.identity
-    ])
-    if (!this.dialogs.has(id)) this.dialogs.set(id, { draft: '', turns: [] })
-    return this.dialogs.get(id)!
+    return this.book.current(this.model, this.project)
   }
   get preview() {
     const d = this.dialog
     return d.draft.trim() ? context(history(d), d.draft.trim()) : undefined
   }
   start() {
+    window.addEventListener('pagehide', () => void this.book.flush())
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) void this.book.flush()
+    })
     orca.plugin.on('chat.delta', ({ id, text }) => {
       const t = this.pending?.turn
       if (t?.id === id && !this.pending?.abort.signal.aborted) {
@@ -323,6 +332,7 @@ export class Controller {
     this.installView = { stage: 'installing', preview }
     this.changed()
     try {
+      await this.book.flush()
       const reply = await orca.plugin.request(
         'updates.install',
         { id: preview.id, approved: true },
@@ -405,6 +415,7 @@ export class Controller {
     this.changed()
     const save = !!key && remember && this.canSave
     try {
+      await this.book.flush()
       const input = key ? { key: key.trim(), remember: save } : this.credentials
       const models = requireData(await orca.plugin.request('models', input, { timeoutMs: 20000 }))
       if (key) {
@@ -412,7 +423,21 @@ export class Controller {
         this.temporary = save ? '' : key.trim()
       }
       this.models = models
-      if (!models.includes(this.model)) this.selectModel(models[0])
+      if (!this.book.ready || key) {
+        this.book = new ChatBook(this.credentials, () => this.changed())
+        const recent = await this.book.load(this.canSave)
+        this.model = recent && models.includes(recent.model) ? recent.model : models[0]
+        if (!this.project && recent?.project && this.model === recent.model) {
+          try {
+            this.setProject(await this.checkedFolder(recent.project), false)
+          } catch {
+            this.error =
+              'Папка последнего чата недоступна или изменилась. Переписку можно прочитать в истории.'
+          }
+        }
+        if (recent && recent.model !== this.model)
+          this.error = 'Прежняя модель недоступна. Переписку можно прочитать в истории.'
+      } else if (!models.includes(this.model)) this.selectModel(models[0])
       this.screen = 'chat'
     } catch (e) {
       this.screen = 'account'
@@ -427,13 +452,19 @@ export class Controller {
     this.connecting = true
     this.changed()
     try {
+      const cleared = !this.canSave || (await this.book.clear())
       if (this.saved) requireData(await orca.plugin.request('account.forget'))
-      this.temporary = this.error = this.model = ''
+      this.temporary = this.model = ''
+      this.error = cleared
+        ? ''
+        : 'Ключ отключён. Удалить историю не удалось. Войдите с тем же ключом и очистите историю вручную.'
       this.saved = false
       this.models = []
       this.watch?.dispose()
       this.watch = this.project = this.lastProject = this.page = undefined
-      this.dialogs.clear()
+      this.book = new ChatBook({}, () => this.changed())
+      this.historyOpen = false
+      this.historyError = ''
       this.resetSession()
       this.screen = 'account'
     } catch (e) {
@@ -451,20 +482,87 @@ export class Controller {
   }
   selectModel(id: string) {
     if (this.busy || this.model === id) return
+    void this.book.flush()
     this.resetSession()
     this.model = id
     this.error = ''
+    void this.book.save(this.dialog)
     this.changed()
   }
   resetDialog() {
     if (this.busy) return
-    const d = this.dialog
-    d.turns = []
-    d.draft = ''
-    d.jiraSkill = undefined
+    void this.book.flush()
+    const blank = this.book.create(this.model, this.project)
+    void this.book.save(blank)
     this.resetSession()
     this.error = ''
     this.changed()
+  }
+  private async checkedFolder(project: Project) {
+    const ref = requireData(
+      await orca.plugin.request('project.select', {
+        workspace: project.workspace,
+        path: project.path
+      })
+    )
+    if (!same(ref, project)) throw new Problem('Папка изменилась.')
+    return ref
+  }
+  showHistory(open: boolean) {
+    if (this.busy) return
+    void this.book.flush()
+    this.historyOpen = open
+    this.historyError = ''
+    this.changed()
+  }
+  async openDialog(d: Dialog) {
+    if (this.busy || !this.book.rows.includes(d)) return false
+    this.historyBusy = true
+    this.historyError = ''
+    this.changed()
+    try {
+      if (!this.models.includes(d.model)) {
+        this.historyError = 'Модель недоступна. Чат открыт только для чтения.'
+        return false
+      }
+      const project = d.project ? await this.checkedFolder(d.project) : undefined
+      this.historyBusy = false
+      this.model = d.model
+      this.setProject(project, false)
+      void this.book.save(d)
+      this.historyOpen = false
+      return true
+    } catch {
+      this.historyError =
+        'Папка изменилась или недоступна в этой рабочей области. Чат открыт только для чтения.'
+      return false
+    } finally {
+      this.historyBusy = false
+      this.changed()
+    }
+  }
+  async deleteDialog(d?: Dialog) {
+    if (this.busy) return false
+    this.historyBusy = true
+    this.historyError = ''
+    this.changed()
+    try {
+      const current = !d || this.dialog === d
+      const ok = d ? await this.book.remove(d) : await this.book.clear()
+      if (!ok) {
+        this.historyError = this.book.warning || 'Не удалось удалить переписку.'
+        return false
+      }
+      if (current) {
+        this.resetSession()
+        this.error = ''
+        if (d) await this.book.save(this.book.create(this.model, this.project))
+      }
+      return true
+    } finally {
+      this.historyBusy = false
+      this.changed()
+    }
   }
   private resetSession() {
     this.search = undefined
@@ -476,11 +574,13 @@ export class Controller {
     this.audit = undefined
     this.hideCheck()
   }
-  setProject(p?: Project) {
+  setProject(p?: Project, remember = true) {
     if (this.busy) return
+    void this.book.flush()
     this.resetSession()
     this.error = ''
     this.project = p
+    if (remember && this.book.ready && this.model) void this.book.save(this.dialog)
     if (p) {
       this.lastProject = p
       this.watch?.dispose()
@@ -894,7 +994,9 @@ export class Controller {
   }
 
   type(text: string) {
-    this.dialog.draft = text
+    const d = this.dialog
+    d.draft = text
+    this.book.draft(d)
     this.error = ''
     this.changed()
   }
@@ -902,7 +1004,10 @@ export class Controller {
     if (this.busy) return
     const d = this.dialog
     d.jiraSkill = undefined
-    if (panelCommand(d.draft)) d.draft = d.draft.replace(/^\s*\/[a-z_]+\s*/i, '')
+    if (panelCommand(d.draft)) {
+      d.draft = d.draft.replace(/^\s*\/[a-z_]+\s*/i, '')
+      void this.book.save(d)
+    }
     this.error = ''
     this.changed()
   }
@@ -938,7 +1043,7 @@ export class Controller {
   }
   leaveIssues(key?: string) {
     this.myIssuesProject = undefined
-    if (key) this.dialog.draft = '/move_issue ' + key + ' '
+    if (key) this.type('/move_issue ' + key + ' ')
     this.changed()
   }
   async submit(verify?: string, once = false, webRun?: { browser: WebConfig; intent?: string }) {
@@ -960,6 +1065,7 @@ export class Controller {
     const command = !verifying ? panelCommand(query) : undefined
     if (isSearch(command)) {
       d.draft = ''
+      void this.book.save(d)
       this.openSearch(command, query.slice(command.length + 1).trim())
       return
     }
@@ -975,6 +1081,7 @@ export class Controller {
           'Укажите один ключ проекта, например /my_issues DEMO, или только /my_issues для всех проектов.'
       } else {
         d.draft = ''
+        void this.book.save(d)
         this.openIssues(filter)
         return
       }
@@ -1009,7 +1116,10 @@ export class Controller {
     const { signal } = pending.abort
     const deadline = auto ? setTimeout(() => pending.abort.abort('limit'), MAX_AUTO_MS) : undefined
     this.pending = pending
-    if (!verifying) d.draft = ''
+    if (!verifying) {
+      d.draft = ''
+      void this.book.save(d)
+    }
     d.turns.push(turn)
     this.error = ''
     this.audit = undefined
@@ -1182,6 +1292,7 @@ export class Controller {
       if (task) void orca.plugin.request('auto.end', { task }).catch(() => {})
       this.approval = undefined
       this.hubApproval = undefined
+      if (!verifying) await this.book.save(d, turn)
       this.pending = undefined
       this.changed()
     }

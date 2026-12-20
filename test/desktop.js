@@ -37,6 +37,9 @@ export async function desktop(t, opts = {}) {
   const workspaceId = opts.orcaBrowserWorkspace || 'test-local'
   const state = {
     saved: opts.saved ?? null,
+    historyKey: opts.historyKey ?? null,
+    models: ['fast', 'slow'],
+    protection: opts.protection || 'os-keyring',
     hubKey: opts.hubKey ?? null,
     workspaceId,
     active: '',
@@ -55,7 +58,7 @@ export async function desktop(t, opts = {}) {
       async call(name, params) {
         switch (name) {
           case 'secrets.protection':
-            return { status: 'os-keyring' }
+            return { status: state.protection }
           case 'workspace.readContext':
             return { workspaceId: state.workspaceId }
           case 'workspace.list':
@@ -97,13 +100,20 @@ export async function desktop(t, opts = {}) {
       }
     },
     secrets: {
-      get: async (id) => (id === 'alfagen-mcp-key' ? state.hubKey : state.saved),
+      get: async (id) =>
+        id === 'alfagen-history-v1'
+          ? state.historyKey
+          : id === 'alfagen-mcp-key'
+            ? state.hubKey
+            : state.saved,
       set: async (id, v) => {
-        if (id === 'alfagen-mcp-key') state.hubKey = v
+        if (id === 'alfagen-history-v1') state.historyKey = v
+        else if (id === 'alfagen-mcp-key') state.hubKey = v
         else state.saved = v
       },
       delete: async (id) => {
-        if (id === 'alfagen-mcp-key') state.hubKey = null
+        if (id === 'alfagen-history-v1') state.historyKey = null
+        else if (id === 'alfagen-mcp-key') state.hubKey = null
         else state.saved = null
       }
     },
@@ -116,6 +126,7 @@ export async function desktop(t, opts = {}) {
     }
   }
   register(bridge, {
+    historyRoot: opts.historyRoot || join(root, '.history'),
     installer: opts.installer || {
       commit: async () => {
         throw Error('Unexpected release review')
@@ -145,7 +156,7 @@ export async function desktop(t, opts = {}) {
         }),
     listModels: async (key) => {
       if (key === 'bad') throw new ClientError('Ключ недействителен', true)
-      return ['fast', 'slow']
+      return state.models
     },
     turn: async (_, input) => {
       calls.push(structuredClone(input))

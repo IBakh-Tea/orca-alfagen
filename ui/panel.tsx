@@ -6,6 +6,8 @@ import { SegmentedControl, Segment } from '@alfalab/core-components/segmented-co
 import { Textarea } from '@alfalab/core-components/textarea'
 import { Divider } from '@alfalab/core-components/divider'
 import { SettingsCompactSIcon } from '@alfalab/icons-glyph/SettingsCompactSIcon'
+import { ClockRepeatCwCompactLineSIcon } from '@alfalab/icons-glyph/ClockRepeatCwCompactLineSIcon'
+import { ChatHistory } from './history.tsx'
 import { PlusSIcon } from '@alfalab/icons-glyph/PlusSIcon'
 import { FolderSIcon } from '@alfalab/icons-glyph/FolderSIcon'
 import { ArrowUpSIcon } from '@alfalab/icons-glyph/ArrowUpSIcon'
@@ -14,7 +16,7 @@ import { MagnifierSIcon } from '@alfalab/icons-glyph/MagnifierSIcon'
 import { CheckmarkCircleSIcon } from '@alfalab/icons-glyph/CheckmarkCircleSIcon'
 import { ListSIcon } from '@alfalab/icons-glyph/ListSIcon'
 import { PencilSIcon } from '@alfalab/icons-glyph/PencilSIcon'
-import { Confirm, ErrorBox, Icon, Loading, Mark, Text, Title } from './common.tsx'
+import { Alert, Confirm, ErrorBox, Icon, Loading, Mark, Text, Title } from './common.tsx'
 import type { Props } from './common.tsx'
 import { Controller, folderName } from './controller.ts'
 import { Account, Folders } from './account.tsx'
@@ -66,6 +68,13 @@ function Header({ c }: Props) {
             }}
           />
         </div>
+        <Icon
+          id="history"
+          title="История чатов"
+          icon={<ClockRepeatCwCompactLineSIcon />}
+          disabled={c.busy}
+          click={() => c.showHistory(true)}
+        />
         <Icon
           id="reset"
           title="Новый чат"
@@ -134,10 +143,24 @@ function Header({ c }: Props) {
         </Button>
       </div>
       <UpdateBanner c={c} />
+      <Alert
+        id="history-warning"
+        info={c.book.persistent}
+        close={
+          c.book.persistent
+            ? () => {
+                c.book.warning = ''
+                c.changed()
+              }
+            : undefined
+        }
+      >
+        {c.book.warning}
+      </Alert>
       {project && <CheckBar c={c} />}
       {reset && (
         <Confirm
-          title="Очистить этот диалог и отключить проверки?"
+          title="Начать новый чат? Текущий останется в истории. Проверки отключатся."
           busy={c.busy}
           yesId="do-reset"
           noId="cancel-reset"
@@ -146,7 +169,7 @@ function Header({ c }: Props) {
             setReset(false)
           }}
           cancel={() => setReset(false)}
-          label="Очистить"
+          label="Начать"
         />
       )}
       <Divider />
@@ -482,6 +505,11 @@ function Chat({ c }: Props) {
           sticky.current = box.scrollHeight - box.scrollTop - box.clientHeight < 70
         }}
       >
+        {d.shortened && (
+          <Text small muted className="history-empty">
+            Показаны последние сообщения этого чата.
+          </Text>
+        )}
         {!counter && !c.pending ? <Empty c={c} /> : null}
         <section id="messages" role="log" aria-label="Диалог">
           {d.turns.map((turn) => (
@@ -508,6 +536,7 @@ function App({ c }: Props) {
       </div>
     )
   if (c.hubOpen) return <HubSettings c={c} />
+  if (c.historyOpen) return <ChatHistory c={c} />
   if (c.screen === 'project') return <Folders c={c} />
   return (
     <>

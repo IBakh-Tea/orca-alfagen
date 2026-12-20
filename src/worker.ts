@@ -3,6 +3,7 @@ import { ClientError, complete, failure, listModels, validateKey, modelTurn } fr
 import { McpHub } from './mcp-hub.ts'
 import { HubChats } from './mcp-dialog.ts'
 import { Searches } from './search.ts'
+import { HistoryVault } from './history.ts'
 import { updateChecker } from './updates.ts'
 import type { ReleaseReader } from './updates.ts'
 import { installService } from './install.ts'
@@ -50,6 +51,7 @@ type Client = {
   hub?: HubTransport
   readRelease?: ReleaseReader
   installer?: Installer
+  historyRoot?: string
 }
 
 export function register(orca: OrcaWorkerApi, client: Client = { listModels, complete }): void {
@@ -85,6 +87,19 @@ export function register(orca: OrcaWorkerApi, client: Client = { listModels, com
     if (!key) throw new ClientError('Введите ключ рабочей подписки.', true)
     return validateKey(key)
   }
+
+  const history = new HistoryVault(orca, client.historyRoot)
+  orca.panels.handle('history.read', (input) =>
+    result(async () => history.page(await credential(input), input.offset, input.revision))
+  )
+  orca.panels.handle('history.write', (input, { panel }) =>
+    result(async () => history.part(panel.id, await credential(input), input))
+  )
+  orca.panels.handle('history.clear', (input, { panel }) =>
+    result(async () =>
+      history.clear(panel.id, await credential(input), input.confirmed, input.revision)
+    )
+  )
 
   const checkUpdate = updateChecker(client.readRelease)
   const installs = installService(checkUpdate, client.installer)
