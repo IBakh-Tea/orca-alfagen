@@ -3,7 +3,7 @@
   "id": "alfagen",
   "name": "AlfaGen",
   "description": "Чат и код с AlfaGen, команды Jira по Тетрису 3.0, поиск /arag и /web_search, корпоративные MCP, тесты, браузер и Core DS.",
-  "version": "1.11.0",
+  "version": "1.11.1",
   "repository": "https://github.com/IBakh-Tea/orca-alfagen",
   "engines": { "orca": ">=1.4.313" },
   "execution": "trusted-worker",

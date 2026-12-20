@@ -114,7 +114,11 @@ export class ChatBook {
     try {
       do {
         page = this.data(
-          await orca.plugin.request('history.read', { ...this.key, offset, revision })
+          await orca.plugin.request('history.read', {
+            ...this.key,
+            offset,
+            ...(revision ? { revision } : {})
+          })
         )
         items.push(...page.chats.map(restored))
         revision = page.revision
@@ -238,7 +242,7 @@ export class ChatBook {
         await orca.plugin.request('history.clear', {
           ...this.key,
           confirmed: true,
-          revision: this.revision || undefined
+          ...(this.revision ? { revision: this.revision } : {})
         })
       )
       this.revision = data.revision

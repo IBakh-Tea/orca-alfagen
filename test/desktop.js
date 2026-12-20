@@ -192,6 +192,15 @@ export async function desktop(t, opts = {}) {
     const ctrl = new AbortController()
     contexts.set(id, ctrl)
     try {
+      // The desktop bridge validates inputs as JSON before dispatch. Omitting
+      // an argument is allowed, but a nested undefined rejects the whole call.
+      if (data !== undefined) {
+        assert.deepEqual(data, JSON.parse(JSON.stringify(data)), name + ' requires plain JSON')
+        assert(
+          Buffer.byteLength(JSON.stringify(data)) <= 64 * 1024,
+          name + ' exceeds Orca request limit'
+        )
+      }
       const answer = await handlers[name](data, {
         panel: { id: 'test', surface: 'panel', contributionId: 'alfagen' },
         signal: ctrl.signal
