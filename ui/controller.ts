@@ -18,6 +18,7 @@ import type {
   Command,
   CommandResult,
   Decision,
+  DshStatus,
   Finding,
   HubStatus,
   HubChatStart,
@@ -183,6 +184,9 @@ export class Controller {
   updateTime = ''
   hiddenUpdate = ''
   connecting = false
+  dsh?: DshStatus
+  dshBusy = false
+  private dshRevision = 0
   models: string[] = []
   model = ''
   project?: Project
@@ -244,6 +248,7 @@ export class Controller {
       this.writing ||
       this.validating ||
       this.hubBusy ||
+      this.dshBusy ||
       this.historyBusy ||
       !!this.installView
     )
@@ -408,8 +413,42 @@ export class Controller {
       this.changed()
     }
   }
+  private async readDsh() {
+    if (!this.saved || this.dshBusy) return
+    const revision = ++this.dshRevision
+    try {
+      const current = await orca.plugin.request('dsh.status', undefined, { timeoutMs: 20000 })
+      if (revision === this.dshRevision) this.dsh = current
+    } catch {
+      if (revision === this.dshRevision)
+        this.dsh = { state: 'error', count: 0, message: 'Не удалось получить состояние DSH.' }
+    }
+    this.changed()
+  }
+  async setDsh(enabled: boolean) {
+    if (this.busy || this.connecting || !this.saved) return
+    this.dshRevision++
+    this.dshBusy = true
+    this.changed()
+    try {
+      this.dsh = await orca.plugin.request(
+        'dsh.set',
+        { enabled, confirmed: true },
+        { timeoutMs: 22000 }
+      )
+    } catch {
+      this.dsh = {
+        state: 'error',
+        count: 0,
+        message: 'Проверьте подключение DSH и повторите попытку.'
+      }
+    } finally {
+      this.dshBusy = false
+      this.changed()
+    }
+  }
   async connect(key?: string, remember = false) {
-    if (this.connecting) return
+    if (this.connecting || this.dshBusy) return
     this.connecting = true
     this.error = ''
     this.changed()
@@ -444,6 +483,7 @@ export class Controller {
       this.error = message(e)
     } finally {
       this.connecting = false
+      void this.readDsh()
       this.changed()
     }
   }
@@ -453,11 +493,14 @@ export class Controller {
     this.changed()
     try {
       const cleared = !this.canSave || (await this.book.clear())
-      if (this.saved) requireData(await orca.plugin.request('account.forget'))
+      const logout = this.saved ? requireData(await orca.plugin.request('account.forget')) : null
+      this.dshRevision++
+      this.dsh = undefined
       this.temporary = this.model = ''
       this.error = cleared
         ? ''
         : 'Ключ отключён. Удалить историю не удалось. Войдите с тем же ключом и очистите историю вручную.'
+      if (logout) this.error = [this.error, logout.dshWarning].filter(Boolean).join(' ')
       this.saved = false
       this.models = []
       this.watch?.dispose()
@@ -477,6 +520,7 @@ export class Controller {
   navigate(screen: 'account' | 'chat') {
     if (this.busy || this.connecting) return
     this.screen = screen
+    if (screen === 'account') void this.readDsh()
     this.error = ''
     this.changed()
   }

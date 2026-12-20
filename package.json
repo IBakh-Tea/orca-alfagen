@@ -1,12 +1,13 @@
 {
   "name": "local-alfagen",
   "private": true,
-  "version": "1.11.1",
+  "version": "1.12.0",
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc -p .",
     "test:panel": "node --test test/*.mjs",
+    "test:dsh": "node --test scripts/test-dsh.mjs",
     "test:orca": "node --test scripts/test-orca.mjs"
   },
   "devDependencies": {
@@ -21,6 +22,7 @@
     "@types/react-dom": "18.3.0",
     "@types/node": "24.3.0",
     "typescript": "5.9.3",
+    "yaml": "2.9.1",
     "playwright": "1.55.0"
   }
 }

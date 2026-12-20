@@ -1,5 +1,6 @@
 import type { OrcaWorkerApi } from 'orca/worker'
 import { ClientError, complete, failure, listModels, validateKey, modelTurn } from './api.ts'
+import { DshProvider, apiSecret as SECRET } from './dsh.ts'
 import { McpHub } from './mcp-hub.ts'
 import { HubChats } from './mcp-dialog.ts'
 import { Searches } from './search.ts'
@@ -22,7 +23,6 @@ import type { BrowserRunner } from './browser.ts'
 import { fileError, Projects } from './projects.ts'
 import type { Credentials, Project, Result } from './protocol.ts'
 
-const SECRET = 'alfagen-api-key'
 const MCP_SECRET = 'alfagen-mcp-key'
 
 async function result<T>(fn: () => Promise<T>): Promise<Result<T>> {
@@ -52,6 +52,7 @@ type Client = {
   readRelease?: ReleaseReader
   installer?: Installer
   historyRoot?: string
+  dsh?: DshProvider
 }
 
 export function register(orca: OrcaWorkerApi, client: Client = { listModels, complete }): void {
@@ -133,11 +134,31 @@ export function register(orca: OrcaWorkerApi, client: Client = { listModels, com
     })
   )
 
+  const absent = { state: 'missing', count: 0 } as const
+  orca.panels.handle('dsh.status', () => client.dsh?.status() ?? absent)
+  orca.panels.handle('dsh.set', (input, { panel }) => {
+    if (
+      panel.surface !== 'panel' ||
+      panel.contributionId !== 'alfagen' ||
+      input?.confirmed !== true ||
+      typeof input.enabled !== 'boolean'
+    )
+      return {
+        state: 'error',
+        count: 0,
+        message: 'Подтвердите изменение в панели AlfaGen.'
+      } as const
+    return client.dsh?.set(input.enabled) ?? absent
+  })
+
   orca.panels.handle('account.forget', () =>
     result(async () => {
       await secret(() => orca.secrets.delete(SECRET))
       searches.clear()
-      return null
+      const dsh = await client.dsh?.forget()
+      return dsh?.state === 'error'
+        ? { dshWarning: 'Ключ удалён. Проверьте оставшиеся настройки AlfaGen в профиле DSH.' }
+        : null
     })
   )
   orca.panels.handle('mcp.status', () => result(() => hub.status()))
@@ -273,9 +294,13 @@ export function register(orca: OrcaWorkerApi, client: Client = { listModels, com
       signal.throwIfAborted()
       // Changing the credential is explicit and requires a successful API check.
       if (input?.remember === true && input.key !== undefined) {
+        const { status } = await secret(() => orca.host.call('secrets.protection', {}))
+        if (status !== 'os-keyring')
+          throw new ClientError('Для сохранения ключа нужно защищённое хранилище Orca.')
         await secret(() => orca.secrets.set(SECRET, key))
         searches.clear()
       }
+      if (input?.key === undefined || input.remember === true) await client.dsh?.sync({ key, ids })
       return ids
     })
   )
@@ -300,6 +325,15 @@ export function register(orca: OrcaWorkerApi, client: Client = { listModels, com
   )
 }
 
+let provider: DshProvider | undefined
+
 export default function activate(orca: OrcaWorkerApi): void {
-  register(orca)
+  provider = new DshProvider(orca)
+  register(orca, { listModels, complete, dsh: provider })
+  // A status bar contribution starts this worker even with the panel closed.
+  void provider.sync()
+}
+export function deactivate() {
+  provider?.dispose()
+  provider = undefined
 }

@@ -30,6 +30,20 @@ const parser = await build({
   outfile: 'vendor/jsx-parser.mjs'
 })
 if (process.argv.includes('--parser')) process.exit(0)
+// Preserve comments and user-defined keys in the ACP provider list. DSH
+// configuration is data only. No plugin or expression from a profile is executed.
+const yamlBuild = await build({
+  ...common,
+  stdin: {
+    contents: "export {parseDocument,isMap,isSeq,isAlias,visit} from 'yaml'",
+    resolveDir: base,
+    loader: 'js'
+  },
+  platform: 'neutral',
+  format: 'esm',
+  target: 'node20',
+  outfile: 'vendor/dsh-yaml.mjs'
+})
 // Self-contained so the helper can finish when Orca unloads the old worker.
 await build({
   ...common,
@@ -72,7 +86,7 @@ const ui = await build({
   ]
 })
 const packages = new Map()
-const all = [parser, ui].flatMap((b) => Object.keys(b.metafile.inputs))
+const all = [parser, yamlBuild, ui].flatMap((b) => Object.keys(b.metafile.inputs))
 for (const file of all) {
   const match = resolve(file).match(/^(.*\/node_modules\/(?:@[^/]+\/)?[^/]+)\//)
   if (!match) continue

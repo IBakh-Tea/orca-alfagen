@@ -10,6 +10,7 @@ import { ChevronRightSIcon } from '@alfalab/icons-glyph/ChevronRightSIcon'
 import { KEY_LIMIT } from '../src/protocol.ts'
 import { Back, Confirm, ErrorBox, Icon, Loading, Mark, Text, Title } from './common.tsx'
 import type { Props } from './common.tsx'
+import { DshSettings } from './dsh.tsx'
 import { UpdateSettings } from './updates.tsx'
 import { folderName } from './controller.ts'
 
@@ -24,7 +25,7 @@ export function Account({ c }: Props) {
           <Back
             id="back"
             title="Вернуться в чат"
-            disabled={c.connecting}
+            disabled={c.connecting || c.dshBusy}
             click={() => c.navigate('chat')}
           />
         )}
@@ -67,7 +68,7 @@ export function Account({ c }: Props) {
               autoCapitalize="off"
               spellCheck={false}
               maxLength={KEY_LIMIT}
-              disabled={c.connecting}
+              disabled={c.connecting || c.dshBusy}
             />
             <Checkbox
               id="remember"
@@ -77,7 +78,7 @@ export function Account({ c }: Props) {
               hint={
                 c.canSave
                   ? remember
-                    ? 'Зашифровать ключ на этом устройстве.'
+                    ? 'Ключ будет зашифрован на этом Mac. Если установлен DeepSeek Harness, модели подключатся и в нём.'
                     : 'Без отметки ключ останется только в памяти.'
                   : 'Защищённое хранилище недоступно.'
               }
@@ -103,7 +104,7 @@ export function Account({ c }: Props) {
                 size={40}
                 view="secondary"
                 block
-                disabled={c.connecting}
+                disabled={c.connecting || c.dshBusy}
                 leftAddons={<FolderSIcon />}
                 onClick={() => c.pick()}
               >
@@ -121,7 +122,7 @@ export function Account({ c }: Props) {
               size={40}
               block
               loading={c.connecting}
-              disabled={c.connecting}
+              disabled={c.connecting || c.dshBusy}
               onClick={() => void c.connect()}
             >
               Обновить модели
@@ -131,14 +132,14 @@ export function Account({ c }: Props) {
                 id="forget"
                 size={40}
                 block
-                disabled={c.connecting}
+                disabled={c.connecting || c.dshBusy}
                 onClick={() => setForget(true)}
               >
                 {c.saved ? 'Отключиться и удалить ключ' : 'Отключиться'}
               </Button>
             ) : (
               <Confirm
-                busy={c.connecting}
+                busy={c.connecting || c.dshBusy}
                 title="Отключиться и удалить все чаты и черновики этого ключа на Mac?"
                 yesId="do-forget"
                 noId="cancel-forget"
@@ -157,7 +158,7 @@ export function Account({ c }: Props) {
           size={40}
           block
           view="secondary"
-          disabled={c.connecting}
+          disabled={c.connecting || c.dshBusy}
           onClick={() => c.showHub(true)}
         >
           Сервисы MCP
@@ -169,6 +170,7 @@ export function Account({ c }: Props) {
         )}
         <ErrorBox c={c} id="account-error" />
         <UpdateSettings c={c} />
+        <DshSettings c={c} />
       </div>
       <footer>
         <Text muted small>

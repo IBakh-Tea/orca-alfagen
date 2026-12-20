@@ -5,6 +5,12 @@ export const MAX_TURNS = 30
 export const MAX_FIXES = 8
 export const MAX_AUTO_MS = 20 * 60 * 1000
 
+export type DshStatus = {
+  state: 'login' | 'missing' | 'off' | 'ready' | 'error'
+  count: number
+  message?: string
+}
+
 export const GITHUB_REPO = 'IBakh-Tea/orca-alfagen'
 export const stableVersion = (tag: unknown): string | undefined =>
   typeof tag === 'string' && /^v?(?:0|[1-9]\d{0,8})(?:\.(?:0|[1-9]\d{0,8})){2}$/.test(tag)
@@ -375,6 +381,8 @@ declare module 'orca' {
     'updates.review': { input: { tag: string }; output: InstallResult<InstallPreview> }
     'updates.cancel': { input: { id: string }; output: null }
     'updates.install': { input: { id: string; approved: true }; output: InstallResult<null> }
+    'dsh.status': { input: undefined; output: DshStatus }
+    'dsh.set': { input: { enabled: boolean; confirmed: true }; output: DshStatus }
     'history.read': {
       input: Credentials & { offset?: number; revision?: string }
       output: Result<ChatPage>
@@ -385,7 +393,7 @@ declare module 'orca' {
       output: Result<ChatSaved>
     }
     'account.status': { output: Result<{ saved: boolean; canSave: boolean }> }
-    'account.forget': { output: Result<null> }
+    'account.forget': { output: Result<null | { dshWarning: string }> }
     'mcp.status': { output: Result<HubStatus> }
     'mcp.connect': { input: { key?: string }; output: Result<HubStatus> }
     'mcp.forget': { output: Result<null> }

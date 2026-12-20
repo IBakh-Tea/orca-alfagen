@@ -147,6 +147,12 @@ export function modelIds(result: unknown): string[] {
   return [...new Set(ids)]
 }
 
+// The DSH adapter shares the panel's fixed destination, TLS checks and
+// error mapping. Callers can never select an upstream URL or inject headers.
+export function dshCompletion(key: string, body: string, signal: AbortSignal) {
+  return open('/chat/completions', key, signal, body)
+}
+
 export async function listModels(key: string, signal: AbortSignal) {
   const response = await open('/models', key, AbortSignal.any([signal, AbortSignal.timeout(15000)]))
   let text = ''
@@ -156,7 +162,7 @@ export async function listModels(key: string, signal: AbortSignal) {
 
 // An SSE event may cross TCP chunks, including a split CRLF. Support multi-line data and
 // the last event even when the proxy closes without a blank line.
-async function* events(stream: AsyncIterable<string>) {
+export async function* events(stream: AsyncIterable<string>) {
   let buffer = ''
   let data: string[] = []
   for await (const piece of stream) {

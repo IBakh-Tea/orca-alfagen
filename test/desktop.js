@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
+import { DshProvider } from '../src/dsh.ts'
 import { register } from '../src/worker.ts'
 import { ClientError } from '../src/api.ts'
 import { pluginVersion } from '../src/version.ts'
@@ -37,6 +38,8 @@ export async function desktop(t, opts = {}) {
   const workspaceId = opts.orcaBrowserWorkspace || 'test-local'
   const state = {
     saved: opts.saved ?? null,
+    dshKey: null,
+    dshBar: null,
     historyKey: opts.historyKey ?? null,
     models: ['fast', 'slow'],
     protection: opts.protection || 'os-keyring',
@@ -48,6 +51,7 @@ export async function desktop(t, opts = {}) {
   t.after(async () => {
     for (const ctrl of contexts.values()) ctrl.abort()
     await browser.close()
+    dsh?.dispose()
     rmSync(root, { recursive: true, force: true })
     assert.deepEqual(errors, [])
     assert.equal(state.active, '')
@@ -57,6 +61,9 @@ export async function desktop(t, opts = {}) {
     host: {
       async call(name, params) {
         switch (name) {
+          case 'statusBar.update':
+            state.dshBar = params
+            return { ok: true }
           case 'secrets.protection':
             return { status: state.protection }
           case 'workspace.readContext':
@@ -101,18 +108,22 @@ export async function desktop(t, opts = {}) {
     },
     secrets: {
       get: async (id) =>
-        id === 'alfagen-history-v1'
-          ? state.historyKey
-          : id === 'alfagen-mcp-key'
-            ? state.hubKey
-            : state.saved,
+        id === 'alfagen-dsh-v1'
+          ? state.dshKey
+          : id === 'alfagen-history-v1'
+            ? state.historyKey
+            : id === 'alfagen-mcp-key'
+              ? state.hubKey
+              : state.saved,
       set: async (id, v) => {
-        if (id === 'alfagen-history-v1') state.historyKey = v
+        if (id === 'alfagen-dsh-v1') state.dshKey = v
+        else if (id === 'alfagen-history-v1') state.historyKey = v
         else if (id === 'alfagen-mcp-key') state.hubKey = v
         else state.saved = v
       },
       delete: async (id) => {
-        if (id === 'alfagen-history-v1') state.historyKey = null
+        if (id === 'alfagen-dsh-v1') state.dshKey = null
+        else if (id === 'alfagen-history-v1') state.historyKey = null
         else if (id === 'alfagen-mcp-key') state.hubKey = null
         else state.saved = null
       }
@@ -125,7 +136,20 @@ export async function desktop(t, opts = {}) {
         void page.evaluate(([n, d]) => window.dispatchPlugin(n, d), [name, data]).catch(() => {})
     }
   }
+  const dsh =
+    opts.dsh === undefined
+      ? undefined
+      : new DshProvider(bridge, {
+          root: join(root, '.dsh'),
+          available: opts.dsh,
+          list: async () => state.models,
+          send: async () => {
+            throw Error('Unexpected DSH request')
+          }
+        })
+  if (dsh) await dsh.sync()
   register(bridge, {
+    dsh,
     historyRoot: opts.historyRoot || join(root, '.history'),
     installer: opts.installer || {
       commit: async () => {

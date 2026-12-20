@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "alfagen",
   "name": "AlfaGen",
-  "description": "Чат и код с AlfaGen, команды Jira по Тетрису 3.0, поиск /arag и /web_search, корпоративные MCP, тесты, браузер и Core DS.",
-  "version": "1.11.1",
+  "description": "Чат и код с AlfaGen, модели для DSH, команды Jira по Тетрису 3.0, поиск /arag и /web_search, корпоративные MCP, тесты, браузер и Core DS.",
+  "version": "1.12.0",
   "repository": "https://github.com/IBakh-Tea/orca-alfagen",
   "engines": { "orca": ">=1.4.313" },
   "execution": "trusted-worker",
@@ -16,6 +16,14 @@
     { "kind": "terminal:read" }
   ],
   "contributes": {
+    "statusBarItems": [
+      {
+        "id": "alfagen-dsh",
+        "text": "AlfaGen",
+        "icon": "plug",
+        "tooltip": "Подключение моделей AlfaGen к DeepSeek Harness"
+      }
+    ],
     "panels": [
       {
         "id": "alfagen",
